@@ -375,7 +375,7 @@ function wreckExtras(c) {
 function towItems(c, mini) {
   const s = Math.sin(c.h), co = Math.cos(c.h), w = c.w, l = c.l, OR = [236, 130, 20], YL = [225, 205, 40];
   const bx = (d, lat, ww, ll, z0, z1, rgb, o) => box(c.x + s * d + co * lat, c.y + co * d - s * lat, c.h, ww, ll, z0, z1, rgb, o);
-  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110) { lobe(c.x, c.y, c.h, w * 1.3, l * 1.08, .17); lobe(c.x, c.y, c.h, w * 1.04, l * .96, .26); }
+  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110) { blob(c.x, c.y, c.h, w * 1.3, l * 1.08, .07); blob(c.x, c.y, c.h, w * 1.04, l * .96, .11); }
   if (!mini) for (const sx of [-1, 1]) for (const d of [-2.7, -1.5, 2.5]) box(c.x + co * sx * w * .5 + s * d, c.y - s * sx * w * .5 + co * d, c.h, .3, .9, 0, .85, [12, 12, 14]);
   bx(0, 0, w * .86, l * .96, .25, .55, [40, 40, 44]);
   bx(l / 2 - 1.1, 0, w, 2.2, .45, 1.5, OR); bx(l / 2 - 1, 0, w * .96, 1.85, 1.5, 2.1, [70, 100, 130]); bx(l / 2 - 1, 0, w, 2.05, 2.1, 2.26, OR);
@@ -1212,7 +1212,7 @@ void main(){vec4 q=texture2D(s,vt)*vc;if(q.a<cut)discard;if(gnd>.5&&q.a>.95)q.rg
 if(add>0.5){gl_FragColor=vec4(q.rgb,q.a*(1.0-m*0.8));return;}
 float sh=1.0;
 if(shOn>0.5&&vs>0.001){vec2 e=abs(vsh.xy-0.5)*2.0;float edge=max(e.x,e.y);
-if(edge<1.0){sh=(tap(vec2(-0.7,-0.3))+tap(vec2(0.3,-0.7))+tap(vec2(0.7,0.3))+tap(vec2(-0.3,0.7))+tap(vec2(0.0)))*0.2;sh=mix(sh,1.0,smoothstep(0.82,1.0,edge));}}
+if(edge<1.0){sh=0.0;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)sh+=tap(vec2(float(i),float(j))*1.6);sh=sh/9.0;sh=mix(1.0,sh,0.68);sh=mix(sh,1.0,smoothstep(0.82,1.0,edge));}}
 vec3 light=amb+sunc*vs*sh;
 vec3 col=q.rgb*mix(light,vec3(1.0),clamp(vl,0.0,1.0));
 float d=dark*(1.0-vl)*(1.0-headl*clamp(1.0-vf/45.0,0.0,1.0)*0.75);col=mix(col,vec3(0.02,0.03,0.10),d);
@@ -1405,7 +1405,7 @@ function carItems(c, mini) {
 function carItems0(c, mini) {
   const T = TY[c.ty], s = Math.sin(c.h), co = Math.cos(c.h);
   let col = c.col; if (T.sbus) col = [245, 200, 20]; if (T.taxi) col = [235, 200, 30]; if (T.police) col = [235, 235, 240]; if (T.amb) col = [245, 245, 245];
-  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110 && !ZO) { lobe(c.x, c.y, c.h, c.w * 1.34, c.l * 1.14, .17); lobe(c.x, c.y, c.h, c.w * 1.06, c.l * .99, .26); }
+  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110 && !ZO) { blob(c.x, c.y, c.h, c.w * 1.34, c.l * 1.14, .07); blob(c.x, c.y, c.h, c.w * 1.06, c.l * .99, .11); }
   if (!mini) for (const sx of [-1, 1]) for (const sy of [-.62, .62]) box(c.x + co * sx * c.w * .5 + s * sy * c.l * .5, c.y - s * sx * c.w * .5 + co * sy * c.l * .5, c.h, .28, .75, 0, .6, [12, 12, 14]);
   box(c.x, c.y, c.h, c.w * .8, c.l * .9, .15, .45, [20, 20, 22]);
   const hurtLook = c.dz && !CASTONLY && dzMax(c) >= 3 && Math.hypot(c.x - CX, c.y - CY) < (mini ? 35 : 95);
@@ -1716,7 +1716,7 @@ function lightB3(st, x, y) {
 }
 const regB3 = (st, x, y) => bill(x, y, 0, 'rg_' + st, 2.2, 2.5, 64, (a, b, k) => regB(st, a, b, k));
 function pedB3(p, x, y, z = 0) {
-  if (z < .1 && Math.abs(x - CX) + Math.abs(y - CY) < 55) lobe(x, y, 0, p.k === 3 ? .7 : .62, p.k === 3 ? .9 : .62, .26);
+  if (z < .1 && Math.abs(x - CX) + Math.abs(y - CY) < 55) blob(x, y, 0, p.k === 3 ? 1.1 : .95, p.k === 3 ? 1.3 : .95, .14);
   const ph = p.hit ? 0 : Math.floor((((p.ph || 0) % TAU) + TAU) % TAU / TAU * 8);
   bill(x, y, z, 'p_' + p.k + p.col + ph + (p.hit ? 'h' : ''), 2.6, 2, 60, (a, b, k) => pedB({ k: p.k, col: p.col, ph: ph * TAU / 8, hit: p.hit }, a, b, k));
 }
@@ -2778,6 +2778,7 @@ function meadow(x0, y0, x1, y1, step, seed, dens) {
     if (x < x0 || x > x1 || y < y0 || y > y1) continue;
     const dx = x - CX, dy = y - CY, d2 = dx * dx + dy * dy; if (d2 > R * R || dx * SIN + dy * COS < -6) continue;
     const dn = dens(x, y), cl = vnz(x, y, 5, seed + 5); if (q3 > dn * (.25 + 1.3 * cl) * (sn === 2 ? .25 : 1)) continue;
+    if (onRoad(x, y) || onRoad(x + .8, y) || onRoad(x - .8, y) || onRoad(x, y + .8) || onRoad(x, y - .8) || dirtAt(x, y) || dirtAt(x + .8, y) || dirtAt(x - .8, y) || dirtAt(x, y + .8) || dirtAt(x, y - .8)) continue;   /* не на дорозі, ґрунтовці й узбіччі */
     if (!fpFree(x, y, .3)) continue;
     patchAt(x, y, q1, q2, hs0(gx, gy, seed + 3), Math.sqrt(d2), sn, vnz(x, y, 14, seed + 7));
   }
@@ -2868,14 +2869,12 @@ function street(i, j) {
     if (rl === 'light') {
       /* сигнал бачить лише той, хто їде саме по цій гілці до перехрестя (а не сусідня вулиця) */
       const st = lightSt(i, j, ax), al = (CX - cx) * -dx + (CY - cy) * -dy, lat = Math.abs((CX - cx) * rx + (CY - cy) * ry), face = al > 3 && lat < armW(i, j, ax) + 5;
-      lightB3(face ? st : '', px, py);
-      const cw = crossW(i, j, ax); lightB3(face ? st : '', cx + dx * (cw + 1.3) + rx * aw, cy + dy * (cw + 1.3) + ry * aw);      /* дубль за перехрестям праворуч — видно зі стоп-лінії */
-      if (dd < 150) { const a = crossW(i, j, ax) + 3.75, pst = pedSt(i, j, ax); for (const sd of [-1, 1]) pedLightB3(pst, cx - dx * a + rx * (aw + .6) * sd, cy - dy * a + ry * (aw + .6) * sd); }
+      lightB3(st, px, py);                                                                    /* один світлофор на підʼїзд */
+      if (dd < 150) { const a = crossW(i, j, ax) + 3.75, pst = pedSt(i, j, ax); pedLightB3(pst, cx - dx * a + rx * (aw + .6), cy - dy * a + ry * (aw + .6)); }   /* один пішохідний на перехід */
     }
     else if (rl === 'reg') { if (q === 0) regB3(lightSt(i, j, 'v'), cx + RW + 1.5, cy + RW + 1.5); }
     else signB(rl, px, py);
     const onAvA = isAv(ax, ax === 'v' ? i : j), toAv = isAv(ax === 'v' ? 'h' : 'v', ax === 'v' ? j : i);
-    if (rl === 'light' && (onAvA || toAv) && dd < 140) { const cw = crossW(i, j, ax) + 1; lightB3(((CX - cx) * -dx + (CY - cy) * -dy > 3 && Math.abs((CX - cx) * rx + (CY - cy) * ry) < armW(i, j, ax) + 5) ? lightSt(i, j, ax) : '', cx + dx * cw - rx * aw, cy + dy * cw - ry * aw); }
     const schIn = !onAvA && schoolZone(cx - dx * 15, cy - dy * 15) && !schoolZone(cx - dx * (sl + 26), cy - dy * (sl + 26));   /* в'їзд у шкільну зону з цього боку */
     const t2 = onAvA ? 'limit60' : schIn ? 'limit20' : ['limit50', 'nopark', 'cross', 'limit50'][(hs(i, j, q) * 4) | 0], qx = cx - dx * (sl + 26) + rx * aw, qy = cy - dy * (sl + 26) + ry * aw;
     if (!inT(qx, qy) && segKind(qx, qy) !== 'bridge') { signB(t2, qx, qy); if (schIn) signB('school', cx - dx * (sl + 31) + rx * aw, cy - dy * (sl + 31) + ry * aw); }

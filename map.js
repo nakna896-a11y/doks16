@@ -48,22 +48,30 @@ const POI = {
   bus: { icon: '🚏', name: 'Автобусна зупинка', color: '#00838f', has: (i, j) => !tunnelAt(i, j) && hs(i, j, 31) > .8, at: (i, j) => [i * B + RW + 2.2, j * B + 52], road: (i, j) => ({ v: true, i, j, t: j * B + 52, need: 0 }) },
   works: { icon: '🚧', name: 'Дорожні роботи (30 км/год)', color: '#ef6c00', has: worksAt, at: (i, j) => [i * B + 3.5, j * B + 60], road: (i, j) => ({ v: true, i, j, t: j * B + 40, need: 0 }) },
   school: { icon: '🏫', name: 'Шкільна зона (20 км/год)', color: '#f9a825', has: (i, j) => hs(i, j, 8) > .95, at: (i, j) => [i * B + 22, j * B + 22], road: (i, j) => ({ v: true, i, j, t: j * B + 40 }) },
+  lot: { icon: '🛒', name: 'Магазин із великою парковкою', color: '#2e7d32', has: (i, j) => shopLot(i, j), at: (i, j) => [i * B + RW + 3.4, j * B + 37], road: (i, j) => ({ v: true, i, j, t: j * B + 37, need: 0 }) },
   mall: { icon: '🛍', name: 'Торговий центр', color: '#8e24aa', has: (i, j) => isMall(i, j), at: (i, j) => [i * B + 60, j * B + 90], road: (i, j) => ({ v: false, i, j, t: i * B + 61.6, need: 3 }), title: (i, j) => MALLS[mallType(i, j)].name, ico: (i, j) => MALL_ICON[mallType(i, j)] },
   bridge: { icon: '🌉', name: 'Великий міст-арка', color: '#6d4c41', has: (i, j) => j === RJ && AVV(i), at: (i, j) => [i * B, j * B + 60], road: (i, j) => ({ v: true, i, j, t: j * B + 60 }) },
   tunnel: { icon: '🚇', name: 'Тунель (40 км/год)', color: '#455a64', has: tunnelAt, at: (i, j) => [i * B, j * B + 60], road: (i, j) => ({ v: true, i, j, t: j * B + 28 }) },
   rail: { icon: '🚂', name: 'Залізничний переїзд', color: '#795548', has: railAt, at: (i, j) => [i * B + 14, j * B + 60], road: (i, j) => ({ v: true, i, j, t: j * B + 45 }) }
 };
 const makePoi = (k, i, j) => { const q = POI[k], p = q.at(i, j); return { k, i, j, x: p[0], y: p[1], name: q.title ? q.title(i, j) : q.name, icon: q.ico ? q.ico(i, j) : q.icon, dest: Object.assign(q.road(i, j), { name: q.title ? q.title(i, j) : q.name, px: p[0], py: p[1] }) }; };
+const inCity = y => y > HW.CITY_S && y < HW.CITY_N;
+function exitDest(north, x) {
+  let i = Math.round(x / B); for (let r = 0; r < 12; r++) { if (AVV(i + r)) { i += r; break; } if (AVV(i - r)) { i -= r; break; } }
+  const t = north ? HW.CITY_N - 7 : HW.CITY_S + 7;
+  return { v: true, i, j: Math.floor(t / B), t, need: north ? 0 : 2, name: 'Виїзд на трасу (' + (north ? 'північ' : 'південь') + ')', px: i * B, py: t };
+}
 function nearestPoi(k) {
   const ci = Math.floor(S.x / B), cj = Math.floor(S.y / B); let best = null;
   for (let r = 0; r <= 60; r++) {
-    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r || !POI[k].has(ci + a, cj + b)) continue; const p = makePoi(k, ci + a, cj + b), d = Math.hypot(p.x - S.x, p.y - S.y); if (d > 45 && (!best || d < best.d)) { best = p; best.d = d; } }
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r || !POI[k].has(ci + a, cj + b)) continue; const p = makePoi(k, ci + a, cj + b); if (!inCity(p.y)) continue; const d = Math.hypot(p.x - S.x, p.y - S.y); if (d > 45 && (!best || d < best.d)) { best = p; best.d = d; } }
     if (best && (r - 1) * B > best.d) break;
   }
   return best;
 }
 /* довільна точка на карті → найближча ділянка дороги */
 function snapDest(x, y) {
+  if (!inCity(y)) return exitDest(y > 0, x);
   const i = Math.round(x / B), j = Math.round(y / B), v = Math.abs(x - i * B) <= Math.abs(y - j * B);
   const k = Math.floor((v ? y : x) / B), t = Math.max(k * B + 18, Math.min((k + 1) * B - 18, v ? y : x));
   return v ? { v, i, j: k, t, name: 'Точка на карті', px: i * B, py: t } : { v, i: k, j, t, name: 'Точка на карті', px: t, py: j * B };
@@ -72,12 +80,13 @@ function snapDest(x, y) {
 /* ---------- маршрут: пошук A* по перехрестях, без розворотів, правосторонній рух ---------- */
 const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0];
 function segCost(i, j, d) {                 /* час проїзду кварталу від перехрестя (i,j) у напрямку d, с */
+  if (!inCity((j + DY[d]) * B)) return 1e4;     /* маршрут не веде за межу міста */
   const v = d % 2 === 0, si = d === 3 ? i - 1 : i, sj = d === 2 ? j - 1 : j;
   let kmh = isAv(v ? 'v' : 'h', v ? i : j) ? 58 : 45;
   if (dirtSeg(v, si, sj)) kmh = 25;
   if (v && (tunnelAt(si, sj) || worksAt(si, sj))) kmh = Math.min(kmh, 30);
   if (v && railAt(si, sj)) kmh = Math.min(kmh, 32);
-  if (hs(si, sj, 8) > .95) kmh = Math.min(kmh, 20);
+  if (hs(si, sj, 8) > .95 && !isAv(v ? 'v' : 'h', v ? i : j)) kmh = Math.min(kmh, 20);      /* на проспектах школьної зони немає */
   return B / (kmh / 3.6);
 }
 function turnCost(i, j, from, to) {
@@ -181,6 +190,31 @@ function drawMap(c, V) {
   const badge = (t, x, y, size, color) => { const q = P(x, y); if (q[0] < -20 || q[1] < -20 || q[0] > w + 20 || q[1] > h + 20) return; c.beginPath(); c.arc(q[0], q[1], size * .78, 0, 7); c.fillStyle = color; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke(); icon(t, x, y, size); };
   const label = (t, x, y, size, color) => { const q = P(x, y); c.font = 'bold ' + size + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = '#000b'; c.strokeText(t, q[0], q[1]); c.fillStyle = color; c.fillText(t, q[0], q[1]); };
   c.fillStyle = '#39423c'; c.fillRect(0, 0, w, h);
+  /* за межею міста: поля й траса */
+  function drawOutside() {
+    const far = Math.hypot(w, h) / s + B, xa = V.x - far, xb = V.x + far;
+    for (const sd of ['n', 's']) {
+      const edge = sd === 'n' ? HW.CITY_N : HW.CITY_S, end = sd === 'n' ? Math.max(edge, V.y + far) : Math.min(edge, V.y - far);
+      if (end === edge) continue;
+      const lo = Math.min(edge, end), hi = Math.max(edge, end);
+      box_(xa, lo, xb, hi, '#7d8f4e');
+      for (let i = Math.floor(xa / B); i <= Math.ceil(xb / B); i++) {
+        const mine = HWON && HW.side === sd && HW.exitI === i; if (!AVV(i) && !mine) continue;
+        line([[i * B, edge], [i * B, end]], '#5a2d12', Math.max(6, 22 * s)); line([[i * B, edge], [i * B, end]], mine ? '#ff9d2e' : '#e0782f', Math.max(4, 16 * s));
+        line([[i * B, edge], [i * B, end]], '#fff', 1, [8, 8]);
+      }
+      /* села й АЗС уздовж траси */
+      const ref = HWON && HW.side === sd ? HW.exitI : Math.round(V.x / B / 4) * 4;
+      let ri = ref; for (let r = 0; r < 12; r++) { if (AVV(ref + r) || HWON && ref + r === HW.exitI) { ri = ref + r; break; } if (AVV(ref - r)) { ri = ref - r; break; } }
+      const a = HW.hwY(lo, sd), b = HW.hwY(hi, sd), shift = lo - a;
+      for (let k = Math.floor(a / HW.VS); k <= Math.floor(b / HW.VS); k++) { const v = HW.vilAt((k + .5) * HW.VS); if (v && v.cy > a && v.cy < b) { badge('🏘', ri * B, v.cy + shift, 15, '#8d6e63'); if (s > .25) label('с. ' + v.name, ri * B, v.cy + shift - 22 / s, 12, '#fff'); } }
+      for (let k = Math.floor(a / HW.GS) - 1; k <= Math.floor(b / HW.GS); k++) { const g_ = HW.gasOf(k); if (g_ && g_.y > a && g_.y < b) badge('⛽', ri * B + 14, g_.y + shift, 15, '#e53935'); }
+      const out = sd === 'n' ? 1 : -1;
+      line([[xa, edge], [xb, edge]], '#ffd23a', 3, [10, 6]);
+      const lx = V.rot ? V.x : V.x - w * .18 / s;
+      label('🛣 ТРАСА', lx, edge + out * 20 / s, 16, '#ffd23a'); label('🏙 МІСТО', lx, edge - out * 20 / s, 16, '#9fd0ff');
+    }
+  }
   const R = Math.hypot(Math.max(V.ax, w - V.ax), Math.max(V.ay, h - V.ay)) / s + B;
   const i0 = Math.floor((V.x - R) / B), i1 = Math.ceil((V.x + R) / B), j0 = Math.floor((V.y - R) / B), j1 = Math.ceil((V.y + R) / B);
   const cells = fn => { for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) fn(i, j); };
@@ -228,19 +262,20 @@ function drawMap(c, V) {
     }
     if (s > .9) for (let q = 0; q < 4; q++) if (hs(i, j, 11 + q) > .85) { const hd = q * PI / 2, dx = Math.sin(hd), dy = Math.cos(hd), aw = armW(i, j, Math.abs(dx) > .5 ? 'h' : 'v') + 3; badge('📷', X - dx * (SL + 55) + Math.cos(hd) * aw, Y - dy * (SL + 55) - Math.sin(hd) * aw, 10, '#37474f'); }
   });
+  drawOutside();
   /* маршрут */
   const r = N.route;
   if (r) { c.lineJoin = c.lineCap = 'round'; line(r.pts, '#06235c', Math.max(7, 6 * s)); line(r.pts, '#29b6ff', Math.max(4, 3.6 * s)); }
   /* об'єкти */
   const size = V.rot !== 0 || w === 440 ? 20 : Math.max(10, Math.min(18, 9 + 5 * s));
   const show = s > .55 ? Object.keys(POI) : s > .33 ? ['gas', 'sto', 'mall', 'bridge', 'tunnel'] : ['mall', 'bridge'];
-  cells((i, j) => { for (const k of show) if (POI[k].has(i, j)) { if (k === 'school' && s <= .55) continue; const p = makePoi(k, i, j); badge(p.icon, p.x, p.y, size, POI[k].color); V.hits && V.hits.push({ q: P(p.x, p.y), p }); if (k === 'mall' && s > .75 && !V.rot) label(p.name, p.x, p.y - 26, 11, '#fff'); } });
+  cells((i, j) => { for (const k of show) if (inCity(POI[k].at(i, j)[1]) && POI[k].has(i, j)) { if (k === 'school' && s <= .55) continue; const p = makePoi(k, i, j); badge(p.icon, p.x, p.y, size, POI[k].color); V.hits && V.hits.push({ q: P(p.x, p.y), p }); if (k === 'mall' && s > .75 && !V.rot) label(p.name, p.x, p.y - 26, 11, '#fff'); } });
   /* назви районів */
-  if (!V.rot && s < .9) for (let a = Math.floor(i0 / 3); a <= Math.floor(i1 / 3); a++) for (let b = Math.floor(j0 / 3); b <= Math.floor(j1 / 3); b++) { const j = b * 3 + 1; if (j >= RJ - 1 && j <= RJ + 1) continue; if (s < .33 && ((a & 1) || (b & 1))) continue; label(DN[dist_(a * 3 + 1, j)], (a * 3 + 1.5) * B, (j + .5) * B, s < .3 ? 10 : 13, '#dfe6ee'); }
+  if (!V.rot && s < .9) for (let a = Math.floor(i0 / 3); a <= Math.floor(i1 / 3); a++) for (let b = Math.floor(j0 / 3); b <= Math.floor(j1 / 3); b++) { const j = b * 3 + 1; if (j >= RJ - 1 && j <= RJ + 1) continue; if (s < .33 && ((a & 1) || (b & 1))) continue; if (inCity((j + .5) * B)) label(DN[dist_(a * 3 + 1, j)], (a * 3 + 1.5) * B, (j + .5) * B, s < .3 ? 10 : 13, '#dfe6ee'); }
   if (!V.rot) for (let i = i0; i <= i1; i++) if (((i % 8) + 8) % 8 === 4) label('р і ч к а', (i + .5) * B, (RJ + .5) * B, 13, '#cfeaff');
   /* пункт призначення та гравець */
   if (N.dest) { const q = P(N.dest.px, N.dest.py); c.font = '24px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#fff'; c.fillText('🏁', q[0] + 6, q[1] + 2); c.beginPath(); c.arc(q[0], q[1], 4, 0, 7); c.fillStyle = '#29b6ff'; c.fill(); }
-  { const q = P(S.x, S.y), a = S.h + V.rot, z = V.rot ? 15 : 12; c.save(); c.translate(q[0], q[1]); c.rotate(a); c.beginPath(); c.moveTo(0, -z); c.lineTo(z * .75, z * .8); c.lineTo(0, z * .35); c.lineTo(-z * .75, z * .8); c.closePath(); c.fillStyle = '#ff3d3d'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); c.restore(); }
+  { const me = HW.mapPos(), q = P(me.x, me.y), a = S.h + V.rot, z = V.rot ? 15 : 12; c.save(); c.translate(q[0], q[1]); c.rotate(a); c.beginPath(); c.moveTo(0, -z); c.lineTo(z * .75, z * .8); c.lineTo(0, z * .35); c.lineTo(-z * .75, z * .8); c.closePath(); c.fillStyle = '#ff3d3d'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); c.restore(); }
 }
 
 /* ---------- велика карта ---------- */
@@ -251,16 +286,16 @@ function drawBig() {
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   M.hits = []; drawMap(c, { x: M.x, y: M.y, s: M.s, rot: 0, w, h, ax: w / 2, ay: h / 2, hits: M.hits });
   const r = N.route;
-  info.innerHTML = N.dest ? '🏁 <b>' + N.dest.name + '</b>' + (r ? ' · ' + meters(r.total) + ' · поворотів: ' + r.turns.length : ' · маршрут не знайдено') + ' &nbsp; (N — навігатор)' : 'Клацни по дорозі чи значку, щоб прокласти маршрут. Тягни мишею — рух карти, коліщатко — масштаб.';
+  info.innerHTML = HWON ? '🛣 <b>Ти на трасі</b> (' + (HW.side === 'n' ? 'на північ' : 'на південь') + ' від міста) · до міста ' + meters(Math.abs(S.y - HW.junction)) + '. Щоб повернутися, їдь назад.' : N.dest ? '🏁 <b>' + N.dest.name + '</b>' + (r ? ' · ' + meters(r.total) + ' · поворотів: ' + r.turns.length : ' · маршрут не знайдено') + ' &nbsp; (N — навігатор)' : 'Клацни по дорозі чи значку, щоб прокласти маршрут. Тягни мишею — рух карти, коліщатко — масштаб.';
 }
 const redraw = () => { M.dirty = true; };
 const zoom = (f, px, py) => {
   const w = view.clientWidth, h = view.clientHeight, ox = (px === undefined ? w / 2 : px) - w / 2, oy = (py === undefined ? h / 2 : py) - h / 2;
   const s = Math.max(.18, Math.min(4, M.s * f)); M.x += ox / M.s - ox / s; M.y -= oy / M.s - oy / s; M.s = s; redraw();
 };
-const center = () => { M.x = S.x; M.y = S.y; redraw(); };
+const center = () => { const p = HW.mapPos(); M.x = p.x; M.y = p.y; redraw(); };
 const canOpen = () => S.run && $('quiz').hidden && $('end').hidden;
-function openMap() { if (!canOpen()) return; if (HWON) { toast('🗺 Карта міста недоступна на трасі'); return; } if (!$('sit').hidden) closeSit(); M.wasPaused = S.paused; S.paused = true; for (const k in keys) keys[k] = false; S.horn = false; root.hidden = false; center(); recalc(); drawBig(); }
+function openMap() { if (!canOpen()) return; if (!$('sit').hidden) closeSit(); M.wasPaused = S.paused; S.paused = true; for (const k in keys) keys[k] = false; S.horn = false; root.hidden = false; center(); if (!HWON) recalc(); drawBig(); }
 function closeMap() { root.hidden = true; S.paused = false; }
 const toggleMap = () => root.hidden ? openMap() : closeMap();
 function toggleNav(force) {
@@ -268,22 +303,24 @@ function toggleNav(force) {
   if (N.on) { recalc(); speak(); if (!N.dest) toast('🧭 Навігатор увімкнено. Куди їхати — обери на карті (P)'); }
   redraw();
 }
-function go(d) { setDest(d); toggleNav(true); redraw(); }
+function go(d) { if (HWON) { toast('🧭 На трасі маршрут не будується: спершу повернись у місто'); return; } setDest(d); toggleNav(true); redraw(); }
 
 const btn = (text, parent, fn) => { const b = el('button', '', parent); b.textContent = text; b.onclick = () => { fn(); b.blur(); }; return b; };
 btn('✖ Закрити (P)', tools, closeMap); btn('＋ Ближче', tools, () => zoom(1.4)); btn('－ Далі', tools, () => zoom(1 / 1.4)); btn('📍 Де я', tools, center);
 btn('🧭 Навігатор (N)', tools, () => toggleNav()); btn('🗑 Скасувати маршрут', tools, () => { N.dest = null; N.route = null; redraw(); });
 el('h4', '', side, 'Знайти найближче й прокласти маршрут');
 const find = el('div', 'gmFind', side);
-for (const k of ['gas', 'sto', 'park', 'ppar', 'mall', 'bridge', 'tunnel', 'rail', 'school', 'bus', 'works']) btn(POI[k].icon + ' ' + ({ gas: 'АЗС', sto: 'СТО', park: 'Парковка', ppar: 'Паралельна', mall: 'ТРЦ', bridge: 'Міст-арка', tunnel: 'Тунель', rail: 'Переїзд', school: 'Школа', bus: 'Зупинка', works: 'Роботи' })[k], find, () => {
+for (const k of ['gas', 'sto', 'park', 'lot', 'ppar', 'mall', 'bridge', 'tunnel', 'rail', 'school', 'bus', 'works']) btn(POI[k].icon + ' ' + ({ gas: 'АЗС', sto: 'СТО', park: 'Парковка', lot: 'Магазин', ppar: 'Паралельна', mall: 'ТРЦ', bridge: 'Міст-арка', tunnel: 'Тунель', rail: 'Переїзд', school: 'Школа', bus: 'Зупинка', works: 'Роботи' })[k], find, () => {
   const p = nearestPoi(k); if (!p) { info.textContent = 'Поруч такого не знайдено'; return; }
   p.dest.k = k; go(p.dest); M.x = (S.x + p.x) / 2; M.y = (S.y + p.y) / 2; M.s = Math.max(.18, Math.min(1.4, Math.min(view.clientWidth, view.clientHeight) * .7 / (Math.max(Math.abs(p.x - S.x), Math.abs(p.y - S.y)) + 60))); redraw();
 });
+const exits = el('div', 'gmFind', side); exits.style.marginTop = '5px';
+for (const north of [true, false]) btn('🛣 Траса ' + (north ? '(північ)' : '(південь)'), exits, () => { if (HWON) { toast('Ти вже на трасі'); return; } const d = exitDest(north, S.x); go(d); M.x = (S.x + d.px) / 2; M.y = (S.y + d.py) / 2; M.s = Math.max(.18, Math.min(1.4, Math.min(view.clientWidth, view.clientHeight) * .7 / (Math.hypot(d.px - S.x, d.py - S.y) + 60))); redraw(); });
 el('h4', '', side, 'Позначення');
 const lg = el('div', 'gmLegend', side);
 const bar = col => '<b style="background:' + col + '"></b>';
-for (const [a, t] of [[bar('#f2c14e'), 'Проспект, 4 смуги'], [bar('#c9ced6'), 'Звичайна вулиця'], [bar('#9c6b3f'), 'Ґрунтовка'], [bar('#c62828'), 'Трамвайна лінія, 🚋 зупинка'], [bar('#ff8a50'), 'Міст через воду'], [bar('#2f78b7'), 'Річка та озера'], [bar('#6a3d86'), 'Торговий центр'], [bar('#29b6ff'), 'Твій маршрут'],
-  ['🛍', 'ТРЦ: 🛍 Лазур, 🏛 Сонячний, 🌃 Квант, 🌳 Каштан'], ['⛽', 'АЗС'], ['🔧', 'СТО (ремонт)'], ['🅿️', 'Паркувальний майданчик'], ['🚗', 'Паралельна парковка'], ['🚏', 'Автобусна зупинка'], ['🚧', 'Дорожні роботи'], ['🏫', 'Шкільна зона (жовтий пунктир)'], ['🚂', 'Залізничний переїзд'], ['🚇', 'Тунель'], ['🌉', 'Великий міст-арка'], ['📷', 'Камера швидкості'], ['🚦', 'Світлофор'], ['👮', 'Регулювальник'], ['↺', 'Велике кільце, 2 смуги'], ['✚', 'Рівнозначні дороги'], ['🔶', 'Знаки: головна, «Стоп», «Дати дорогу» (зблизька)']]) { el('i', '', lg, a); el('span', '', lg, t); }
+for (const [a, t] of [[bar('#f2c14e'), 'Проспект, 4 смуги'], [bar('#c9ced6'), 'Звичайна вулиця'], [bar('#e0782f'), 'Траса за містом'], [bar('#ffd23a'), 'Межа міста'], [bar('#7d8f4e'), 'Поля за містом'], ['🏘', 'Село на трасі'], [bar('#9c6b3f'), 'Ґрунтовка'], [bar('#c62828'), 'Трамвайна лінія, 🚋 зупинка'], [bar('#ff8a50'), 'Міст через воду'], [bar('#2f78b7'), 'Річка та озера'], [bar('#6a3d86'), 'Торговий центр'], [bar('#29b6ff'), 'Твій маршрут'],
+  ['🛍', 'ТРЦ: 🛍 Лазур, 🏛 Сонячний, 🌃 Квант, 🌳 Каштан'], ['⛽', 'АЗС'], ['🔧', 'СТО (ремонт)'], ['🅿️', 'Паркувальний майданчик'], ['🛒', 'Магазин із великою парковкою (8 місць)'], ['🚗', 'Паралельна парковка'], ['🚏', 'Автобусна зупинка'], ['🚧', 'Дорожні роботи'], ['🏫', 'Шкільна зона (жовтий пунктир)'], ['🚂', 'Залізничний переїзд'], ['🚇', 'Тунель'], ['🌉', 'Великий міст-арка'], ['📷', 'Камера швидкості'], ['🚦', 'Світлофор'], ['👮', 'Регулювальник'], ['↺', 'Велике кільце, 2 смуги'], ['✚', 'Рівнозначні дороги'], ['🔶', 'Знаки: головна, «Стоп», «Дати дорогу» (зблизька)']]) { el('i', '', lg, a); el('span', '', lg, t); }
 
 /* мишею та пальцями: перетягування, масштаб, вибір пункту */
 const ptr = new Map(); let moved = 0, pinch = 0;
@@ -326,7 +363,7 @@ function tick(now) {
   else if (S.run) {
     navStep(now);
     if (N.on) {
-      nav.hidden = !$('top').hidden;                       /* під час паркування місце займає вид зверху */
+      nav.hidden = HWON || !$('top').hidden;                       /* під час паркування місце займає вид зверху */
       if (now - lastNav > 90 && !nav.hidden) { lastNav = now; speak(); drawMap(navCv.getContext('2d'), { x: S.x, y: S.y, s: 2.1, rot: S.h, w: 440, h: 440, ax: 220, ay: 310 }); }
     }
   }

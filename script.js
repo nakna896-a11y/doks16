@@ -60,8 +60,22 @@ const BCOLS = [[200, 185, 150], [190, 130, 110], [160, 175, 195], [215, 215, 205
 function rule(i, j, ax) { if (AVV(i) || AVH(j)) { if (AVV(i) && AVH(j)) return 'light'; if (hs0(i, j, 177) < .62) return 'light'; return ax === (AVV(i) ? 'v' : 'h') ? 'prio' : hs0(i, j, 178) < .55 ? 'stop' : 'yield'; } if (hs(i, j, 10) > .93) return 'reg'; if (hs(i, j, 40) > .82) return 'round'; const k = ((i * 3 + j * 5) % 9 + 9) % 9; if (k < 3) return 'light'; if (k < 5) return ax === 'v' ? 'stop' : 'prio'; if (k === 5) return ax === 'h' ? 'stop' : 'prio'; if (k === 6) return ax === 'h' ? 'yield' : 'prio'; return 'equal'; }
 const railB = (i, j) => hs(i, j, 9) > .93 || hs(i + 1, j, 9) > .93;
 const tunB = (i, j) => hs(i, j, 22) > .93 || hs(i + 1, j, 22) > .93;
+/* велика парковка біля магазину: 8 місць упоперек, на правому боці вулиці, 3 з них вільні */
+const SLN = 8, SLW = 3;
+const shopLot = (i, j) => hs(i, j, 3) > .25 && j !== RJ && !AVV(i) && !(hs(i, j, 1) > .6 || hs(i, j, 60) > .8 || hs(i, j, 31) > .8 || hs(i, j, 50) > .9 || hs(i, j, 8) > .95) && !rbBlock(i, j) && !tunB(i, j) && !railB(i, j);
+const LOTF = new Map();
+function lotFree(i, j, k) {
+  const key = i + ',' + j; let f = LOTF.get(key);
+  if (!f) { f = new Set([...Array(SLN).keys()].sort((a, b) => hs(i, j, 310 + a) - hs(i, j, 310 + b)).slice(0, 3)); LOTF.set(key, f); }
+  return f.has(k);
+}
+function shopSlot(x, y) {
+  const i = Math.round(x / B), j = Math.floor(y / B); if (!shopLot(i, j)) return null;
+  const rx = x - i * B, ry = y - j * B - 25; if (rx < RW + 1.2 || rx > RW + 5.6 || ry < 0 || ry >= SLN * SLW) return null;
+  const k = Math.floor(ry / SLW); return lotFree(i, j, k) ? { key: i + ',' + j + 'L' + k, k, dy: ry - (k + .5) * SLW } : null;
+}
 const dist_ = (i, j) => { if (j === RJ) return 'water'; if (j === RJ - 1 || j === RJ + 1) return 'center'; const k = hs(Math.floor(i / 3), Math.floor(j / 3), 20); return k < .2 ? 'center' : k < .45 ? 'private' : k < .7 ? 'normal' : k < .85 ? 'industry' : 'water'; };
-const isWater = (i, j) => j === RJ || !rbBlock(i, j) && dist_(i, j) === 'water' && hs(i, j, 21) > .35 && !(hs(i, j, 1) > .6 || hs(i, j, 60) > .8 || hs(i + 1, j, 7) > .82 || hs(i + 1, j, 80) > .85);
+const isWater = (i, j) => j === RJ || !rbBlock(i, j) && dist_(i, j) === 'water' && hs(i, j, 21) > .35 && !(shopLot(i, j) || hs(i, j, 1) > .6 || hs(i, j, 60) > .8 || hs(i + 1, j, 7) > .82 || hs(i + 1, j, 80) > .85);
 function segKind(x, y) { if (HWON) return null; const i = Math.round(x / B), j = Math.floor(y / B), ry = y - j * B; if (Math.abs(x - i * B) >= rwV(i)) return null; if (hs(i, j, 22) > .93) return ry > TUN0 && ry < TUN1 ? 'tunnel' : null; if (ry <= rwH(j) + 2 || ry >= B - rwH(j + 1) - 2) return null; return isWater(i - 1, j) && isWater(i, j) ? 'bridge' : null; }
 const xoff = (i, j) => (((i * 7 + j * 3) % 50) + 50) % 50;
 function xingClosed(i, j) { const u = (S.time + xoff(i, j)) % 50; return u > 4 && u < 24; }
@@ -375,7 +389,7 @@ function wreckExtras(c) {
 function towItems(c, mini) {
   const s = Math.sin(c.h), co = Math.cos(c.h), w = c.w, l = c.l, OR = [236, 130, 20], YL = [225, 205, 40];
   const bx = (d, lat, ww, ll, z0, z1, rgb, o) => box(c.x + s * d + co * lat, c.y + co * d - s * lat, c.h, ww, ll, z0, z1, rgb, o);
-  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110) { blob(c.x, c.y, c.h, w * 1.3, l * 1.08, .07); blob(c.x, c.y, c.h, w * 1.04, l * .96, .11); }
+  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110) { blob(c.x, c.y, c.h, w * 1.3, l * 1.08, .17); blob(c.x, c.y, c.h, w * 1.04, l * .96, .26); }
   if (!mini) for (const sx of [-1, 1]) for (const d of [-2.7, -1.5, 2.5]) box(c.x + co * sx * w * .5 + s * d, c.y - s * sx * w * .5 + co * d, c.h, .3, .9, 0, .85, [12, 12, 14]);
   bx(0, 0, w * .86, l * .96, .25, .55, [40, 40, 44]);
   bx(l / 2 - 1.1, 0, w, 2.2, .45, 1.5, OR); bx(l / 2 - 1, 0, w * .96, 1.85, 1.5, 2.1, [70, 100, 130]); bx(l / 2 - 1, 0, w, 2.05, 2.1, 2.26, OR);
@@ -440,6 +454,7 @@ function buildStatics() {
     if (hs(i, j, 22) > .93) continue;
     if (hs(i, j, 50) > .9) for (let k = 0; k < 6; k++) STAT.push({ x: cx + 3.5, y: cy + 47.5 + 5 * k, h: 0, l: 5, w: 3.2, ob: 1, v: 0 });
     if (hs(i, j, 1) > .6) for (const k of [0, 2]) STAT.push({ x: cx + RW + 3.5, y: cy + 25 + 3.25 * k + 1.625, h: PI / 2, l: 4.4, w: 1.8, v: 0, ty: PKT[((i * 3 + j * 5 + k * 7) % 8 + 8) % 8], col: COLS[((i * 3 + j + k) % 16 + 16) % 16], brake: false, dmg: 0 });
+    if (shopLot(i, j)) for (let k = 0; k < SLN; k++) if (!lotFree(i, j, k)) STAT.push({ x: cx + RW + 3.4 + (hs(i, j, 320 + k) - .5) * .3, y: cy + 25 + SLW * k + SLW / 2 + (hs(i, j, 330 + k) - .5) * .3, h: hs(i, j, 340 + k) > .5 ? PI / 2 : -PI / 2, l: 4.4, w: 1.8, v: 0, ty: PKT[((i * 3 + j * 5 + k * 7) % 8 + 8) % 8], col: COLS[((i * 5 + j + k * 3) % 16 + 16) % 16], brake: false, dmg: 0 });
     if (hs(i, j, 60) > .8) for (const y of [71.5, 83.8]) STAT.push({ x: cx + RW + 2.2, y: cy + y, h: 0, l: 4.5, w: 1.8, v: 0, ty: PKT[((i + j * 3 + (y | 0)) % 8 + 8) % 8], col: COLS[((i + j + (y | 0)) % 16 + 16) % 16], brake: false, dmg: 0 });
   }
 }
@@ -982,6 +997,7 @@ function update(dt) {
   S.ph0 = S.h; S.h += v / S.car.wb * Math.tan(S.steer * S.car.st * (1 - Math.min(.65, Math.abs(v) / 30)) * (slip() && sp > 35 ? .7 : 1)) * dt;
   S.px = S.x; S.py = S.y; S.x += Math.sin(S.h) * v * dt; S.y += Math.cos(S.h) * v * dt;
   if (S.sL) S.lastL = S.time; if (S.sR) S.lastR = S.time;
+  if (!EX && typeof HW !== 'undefined') HW.gate();          /* межа міста ↔ траса */
   wallHit();
   // ШІ
   if (HWON) HW.traffic(dt);
@@ -1087,6 +1103,8 @@ function rules(dt, sp) {
   if (sp > 5 && !S.belt) fine(2, 'Пристебни ремінь!', 'belt', 10);
   if (night() > .5 && !S.lights && sp > 10) fine(3, 'Увімкни ближнє світло (L)!', 'lt', 10);
   if (raining() && !S.wipers && sp > 10 && can('wp', 20)) toast('Дощ! Увімкни двірники (V)');
+  { const sl = shopSlot(S.x, S.y);
+    if (!EX && sl && sp < 1 && S.hb && !done[sl.key] && Math.abs(sl.dy) < 1 && (Math.abs(angd(S.h, PI / 2)) < .3 || Math.abs(angd(S.h, -PI / 2)) < .3)) { done[sl.key] = 1; S.score += 10; $('score').textContent = 'Бали: ' + S.score; toast('Гарно припарковано біля магазину! +10', 'ok'); showQuiz('park'); } }
   const bay = inBay(S.x, S.y);
   const slot = Math.floor((S.y - Math.floor(S.y / B) * B - 25) / 3.25);
   if (!EX && bay && sp < 1 && S.hb && !done[bay + slot] && slot % 2 === 1 && (Math.abs(angd(S.h, PI / 2)) < .35 || Math.abs(angd(S.h, -PI / 2)) < .35)) { done[bay + slot] = 1; const rv = S.time - S.revT < 10; S.score += rv ? 15 : 10; $('score').textContent = 'Бали: ' + S.score; toast(rv ? 'Паркування задом між авто! +15' : 'Припарковано між авто! +10', 'ok'); showQuiz('park'); }
@@ -1212,7 +1230,7 @@ void main(){vec4 q=texture2D(s,vt)*vc;if(q.a<cut)discard;if(gnd>.5&&q.a>.95)q.rg
 if(add>0.5){gl_FragColor=vec4(q.rgb,q.a*(1.0-m*0.8));return;}
 float sh=1.0;
 if(shOn>0.5&&vs>0.001){vec2 e=abs(vsh.xy-0.5)*2.0;float edge=max(e.x,e.y);
-if(edge<1.0){sh=0.0;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)sh+=tap(vec2(float(i),float(j))*1.6);sh=sh/9.0;sh=mix(1.0,sh,0.68);sh=mix(sh,1.0,smoothstep(0.82,1.0,edge));}}
+if(edge<1.0){sh=(tap(vec2(-0.7,-0.3))+tap(vec2(0.3,-0.7))+tap(vec2(0.7,0.3))+tap(vec2(-0.3,0.7))+tap(vec2(0.0)))*0.2;sh=mix(sh,1.0,smoothstep(0.82,1.0,edge));}}
 vec3 light=amb+sunc*vs*sh;
 vec3 col=q.rgb*mix(light,vec3(1.0),clamp(vl,0.0,1.0));
 float d=dark*(1.0-vl)*(1.0-headl*clamp(1.0-vf/45.0,0.0,1.0)*0.75);col=mix(col,vec3(0.02,0.03,0.10),d);
@@ -1405,7 +1423,7 @@ function carItems(c, mini) {
 function carItems0(c, mini) {
   const T = TY[c.ty], s = Math.sin(c.h), co = Math.cos(c.h);
   let col = c.col; if (T.sbus) col = [245, 200, 20]; if (T.taxi) col = [235, 200, 30]; if (T.police) col = [235, 235, 240]; if (T.amb) col = [245, 245, 245];
-  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110 && !ZO) { blob(c.x, c.y, c.h, c.w * 1.34, c.l * 1.14, .07); blob(c.x, c.y, c.h, c.w * 1.06, c.l * .99, .11); }
+  if (!mini && !CASTONLY && Math.abs(c.x - CX) + Math.abs(c.y - CY) < 110 && !ZO) { blob(c.x, c.y, c.h, c.w * 1.34, c.l * 1.14, .17); blob(c.x, c.y, c.h, c.w * 1.06, c.l * .99, .26); }
   if (!mini) for (const sx of [-1, 1]) for (const sy of [-.62, .62]) box(c.x + co * sx * c.w * .5 + s * sy * c.l * .5, c.y - s * sx * c.w * .5 + co * sy * c.l * .5, c.h, .28, .75, 0, .6, [12, 12, 14]);
   box(c.x, c.y, c.h, c.w * .8, c.l * .9, .15, .45, [20, 20, 22]);
   const hurtLook = c.dz && !CASTONLY && dzMax(c) >= 3 && Math.hypot(c.x - CX, c.y - CY) < (mini ? 35 : 95);
@@ -1716,7 +1734,7 @@ function lightB3(st, x, y) {
 }
 const regB3 = (st, x, y) => bill(x, y, 0, 'rg_' + st, 2.2, 2.5, 64, (a, b, k) => regB(st, a, b, k));
 function pedB3(p, x, y, z = 0) {
-  if (z < .1 && Math.abs(x - CX) + Math.abs(y - CY) < 55) blob(x, y, 0, p.k === 3 ? 1.1 : .95, p.k === 3 ? 1.3 : .95, .14);
+  if (z < .1 && Math.abs(x - CX) + Math.abs(y - CY) < 55) blob(x, y, 0, p.k === 3 ? .7 : .62, p.k === 3 ? .9 : .62, .26);
   const ph = p.hit ? 0 : Math.floor((((p.ph || 0) % TAU) + TAU) % TAU / TAU * 8);
   bill(x, y, z, 'p_' + p.k + p.col + ph + (p.hit ? 'h' : ''), 2.6, 2, 60, (a, b, k) => pedB({ k: p.k, col: p.col, ph: ph * TAU / 8, hit: p.hit }, a, b, k));
 }
@@ -1905,6 +1923,12 @@ function blockB(i, j, mini) {
   if (j === RJ) return;
   const X0 = i * B, Y0 = j * B, mx = X0 + B / 2, my = Y0 + B / 2, dk = dist_(i, j), R_ = k => hs(i, j, k), near = Math.hypot(mx - CX, my - CY);
   if (isMall(i, j)) return mallB(i, j, mini);
+  if (shopLot(i, j) && !isWater(i, j)) {                 /* магазинчик із великою парковкою на 8 місць */
+    const lx0 = X0 + RW + .5, lx1 = X0 + RW + 6.2, ly0 = Y0 + 25, ly1 = ly0 + SLN * SLW;
+    rect(lx0, ly0, lx1, ly1, '#3a3a3e', .03); for (let k = 0; k <= SLN; k++) rect(lx0, ly0 + k * SLW - .08, lx1, ly0 + k * SLW + .08, '#f4f4f4', .04); rect(lx1 - .16, ly0, lx1, ly1, '#f4f4f4', .04);
+    rect(lx1, ly0 - 1, lx1 + 1.5, ly1 + 1, '#c9c6bf', .035);
+    if (!mini) { shop(X0 + RW + 9.4, ly0 + SLN * SLW / 2, 5, SLN * SLW, -1, 0, Math.abs(i * 7 + j * 3), FLATC[((i * 3 + j) % 8 + 8) % 8]); signB('parking', X0 + RW + .8, Y0 + 24); }
+  }
   if (tunB(i, j) || railB(i, j)) {                       /* ліс біля тунелю та колії */
     if (near > 190) return;
     for (let a = 0; a < 6; a++) for (let b = 0; b < 7; b++) { const x = X0 + 27 + a * 13 + hs(a + i, b, 132) * 6, y = Y0 + 17 + b * 13 + hs(a, b + j, 133) * 6; if (Math.abs(y - Y0 - 60) < 7 && railB(i, j)) continue; if (!tunHill(x, y)) fir(x, y, .9 + hs(a, b, 134) * .8); }
@@ -2031,7 +2055,7 @@ const MALLS = [
 function isMall(i, j) {
   if (hs(i, j, 110) < .9 || AVV(i) || AVV(i + 1) || AVH(j) || AVH(j + 1)) return false;
   if (rbBlock(i, j) || railB(i, j) || tunB(i, j) || isWater(i, j) || isWater(i - 1, j) || hs(i, j, 8) > .95) return false;
-  return !(hs(i, j, 1) > .6 || hs(i, j, 60) > .8 || hs(i, j, 31) > .8 || hs(i + 1, j, 7) > .82 || hs(i + 1, j, 80) > .85 || hs(i + 1, j, 50) > .9);
+  return !(shopLot(i, j) || hs(i, j, 1) > .6 || hs(i, j, 60) > .8 || hs(i, j, 31) > .8 || hs(i + 1, j, 7) > .82 || hs(i + 1, j, 80) > .85 || hs(i + 1, j, 50) > .9);
 }
 const mallType = (i, j) => (hs(i, j, 163) * 4) | 0;
 /* розкладка парковки: v — відстань від південної дороги, u — від західної */
@@ -2638,6 +2662,7 @@ function trees(ci, cj) {
         const x = vert ? cx + e * (rwV(i) + 4.2) : cx + t, y = vert ? cy + t : cy + e * (rwH(j) + 4.2);
         if (Math.hypot(x - CX, y - CY) > 105) continue;
         const bi = Math.floor(x / B), bj = Math.floor(y / B);
+        if (vert && e === 1 && shopLot(bi, bj) && y - bj * B > 21 && y - bj * B < 53) continue;
         if (tunHill(x, y) || isMall(bi, bj) || offOk(x, y) || segKind(cx, y) === 'bridge' && vert || railB(bi, bj) && Math.abs(y - bj * B - 60) < 6 || isWater(bi, bj)) continue;
         if (n % 2) { if (!vert) lamp(x, y, 1, 0); else lamp(x, y, style, -e); }
         else plant(x, y, .75 + (q % 4) * .09, kind === 2 ? q : kind + 3 * (q % 4));
@@ -2778,8 +2803,8 @@ function meadow(x0, y0, x1, y1, step, seed, dens) {
     if (x < x0 || x > x1 || y < y0 || y > y1) continue;
     const dx = x - CX, dy = y - CY, d2 = dx * dx + dy * dy; if (d2 > R * R || dx * SIN + dy * COS < -6) continue;
     const dn = dens(x, y), cl = vnz(x, y, 5, seed + 5); if (q3 > dn * (.25 + 1.3 * cl) * (sn === 2 ? .25 : 1)) continue;
-    if (onRoad(x, y) || onRoad(x + .8, y) || onRoad(x - .8, y) || onRoad(x, y + .8) || onRoad(x, y - .8) || dirtAt(x, y) || dirtAt(x + .8, y) || dirtAt(x - .8, y) || dirtAt(x, y + .8) || dirtAt(x, y - .8)) continue;   /* не на дорозі, ґрунтовці й узбіччі */
     if (!fpFree(x, y, .3)) continue;
+    if (onRoad(x, y)) continue; { const rb = nearRB(x, y, RBO + 3); if (rb && rb.d >= RBI - .5) continue; }      /* без трави на асфальті й кільці */
     patchAt(x, y, q1, q2, hs0(gx, gy, seed + 3), Math.sqrt(d2), sn, vnz(x, y, 14, seed + 7));
   }
 }
@@ -2869,12 +2894,14 @@ function street(i, j) {
     if (rl === 'light') {
       /* сигнал бачить лише той, хто їде саме по цій гілці до перехрестя (а не сусідня вулиця) */
       const st = lightSt(i, j, ax), al = (CX - cx) * -dx + (CY - cy) * -dy, lat = Math.abs((CX - cx) * rx + (CY - cy) * ry), face = al > 3 && lat < armW(i, j, ax) + 5;
-      lightB3(st, px, py);                                                                    /* один світлофор на підʼїзд */
-      if (dd < 150) { const a = crossW(i, j, ax) + 3.75, pst = pedSt(i, j, ax); pedLightB3(pst, cx - dx * a + rx * (aw + .6), cy - dy * a + ry * (aw + .6)); }   /* один пішохідний на перехід */
+      const cw = crossW(i, j, ax);
+      if (face) lightB3(st, cx + dx * (cw + 1.3) + rx * aw, cy + dy * (cw + 1.3) + ry * aw);      /* один світлофор за перехрестям праворуч — видно зі стоп-лінії; чужим гілкам нічого не малюємо */
+      if (dd < 150) { const a = cw + 3.75; pedLightB3(pedSt(i, j, ax), cx - dx * a + rx * (aw + .6), cy - dy * a + ry * (aw + .6)); }      /* один пішохідний світлофор на перехід */
     }
     else if (rl === 'reg') { if (q === 0) regB3(lightSt(i, j, 'v'), cx + RW + 1.5, cy + RW + 1.5); }
     else signB(rl, px, py);
     const onAvA = isAv(ax, ax === 'v' ? i : j), toAv = isAv(ax === 'v' ? 'h' : 'v', ax === 'v' ? j : i);
+    if (rl === 'light' && (onAvA || toAv) && dd < 140) { const cw = crossW(i, j, ax) + 1; if ((CX - cx) * -dx + (CY - cy) * -dy > 3 && Math.abs((CX - cx) * rx + (CY - cy) * ry) < armW(i, j, ax) + 5) lightB3(lightSt(i, j, ax), cx + dx * cw - rx * aw, cy + dy * cw - ry * aw); }
     const schIn = !onAvA && schoolZone(cx - dx * 15, cy - dy * 15) && !schoolZone(cx - dx * (sl + 26), cy - dy * (sl + 26));   /* в'їзд у шкільну зону з цього боку */
     const t2 = onAvA ? 'limit60' : schIn ? 'limit20' : ['limit50', 'nopark', 'cross', 'limit50'][(hs(i, j, q) * 4) | 0], qx = cx - dx * (sl + 26) + rx * aw, qy = cy - dy * (sl + 26) + ry * aw;
     if (!inT(qx, qy) && segKind(qx, qy) !== 'bridge') { signB(t2, qx, qy); if (schIn) signB('school', cx - dx * (sl + 31) + rx * aw, cy - dy * (sl + 31) + ry * aw); }
@@ -3232,6 +3259,7 @@ function render(cx2, w, h, cam, foc, mini) {
   rect(CX - 640, CY - 640, CX + 640, CY + 640, sn === 2 ? '#e4eaee' : sn === 1 ? '#857b50' : '#6f8a64', -.02);
   const ci = Math.round(CX / B), cj = Math.round(CY / B);
   if (HWON) HW.world(mini); else world(mini, ci, cj);
+  if (typeof HW !== 'undefined') HW.gates(mini);
   if (!mini && typeof ROADFX !== 'undefined') ROADFX.draw();
   for (const c of cars) if (Math.hypot(c.x - CX, c.y - CY) < (mini ? 150 : 260)) { if (c.cyc) cycB3(c, c.x, c.y); else carItems(c, mini); }
   for (const o of STAT) if (Math.hypot(o.x - CX, o.y - CY) < (mini ? 70 : 150)) { if (o.pillar) { box(o.x, o.y, 0, .55, .55, 0, 4.4, [120, 122, 134]); box(o.x, o.y, 0, .6, .6, .35, .75, [244, 196, 30], { lit: .4 }); box(o.x, o.y, 0, .59, .59, 1.1, 1.3, [20, 20, 24]); if (!mini) { box(o.x, o.y, 0, .24, 10.6, 4.25, 4.45, [74, 76, 90]); box(o.x, o.y, 0, .12, 3, 4.12, 4.25, [150, 240, 255], { lit: 1 }); } } else if (o.isle) { box(o.x, o.y, 0, o.w, o.l, 0, .3, [196, 192, 182]); box(o.x, o.y, 0, o.w - .35, o.l - .35, .3, .38, S.season === 2 ? [236, 242, 246] : [82, 140, 66]); if (!mini) { if (o.small) bush(o.x, o.y, .7); else plant(o.x, o.y, .75, Math.abs(o.y | 0) % 5 + 1); if (!o.small) { bush(o.x, o.y - 2.4, .6); bush(o.x, o.y + 2.4, .6); } } } else if (o.ob) { box(o.x, o.y, 0, o.w * .35, o.l, .25, 1, (o.y / 5 | 0) % 2 ? [235, 120, 20] : [240, 240, 240]); cone(o.x - 1.1, o.y, .4, 0, .9, [240, 110, 20], 6); } else carItems(o, mini || Math.hypot(o.x - CX, o.y - CY) > 55); }
@@ -3289,11 +3317,17 @@ function render(cx2, w, h, cam, foc, mini) {
   if (!mini && S.wipers && S.view === 0) { const an = PI * (.15 + .7 * (.5 + .5 * Math.sin(S.time * 5))); X.strokeStyle = '#000'; X.lineWidth = 5; X.beginPath(); X.moveTo(w * .5, h); X.lineTo(w * .5 + Math.cos(PI + an) * h * .8, h + Math.sin(PI + an) * h * .8); X.stroke(); }
   if (!mini) screen5(w, h, roof);
 }
+function drawIce(p) {
+  const z = (c, sc, du, dv, zz) => flat(icePoly(p, sc, du, dv).map(q => [q[0], q[1], zz]), c);
+  z('rgba(200,228,245,.16)', 1.18, 0, 0, .044);               /* м'який край: мокрий асфальт навколо */
+  z('rgba(175,222,252,.66)', 1, 0, 0, .045);                    /* сама крига */
+  z('rgba(240,250,255,.5)', .58, -p.a * .12, -p.b * .1, .046); /* блиск */
+}
 function seasonGround() {
   const i0 = Math.round(CX / B), j0 = Math.round(CY / B);
   if (S.season === 2) {
-    for (let k = Math.floor((CY - 70) / 24); k < (CY + 70) / 24; k++) if (iceAt(i0, k, true) && segKind(i0 * B, k * 24 + 5) !== 'tunnel') { rect(i0 * B - rwV(i0) + .6, k * 24, i0 * B + rwV(i0) - .6, k * 24 + 10, 'rgba(190,230,255,.55)', .045); rect(i0 * B + 1.5, k * 24 + 3, i0 * B + 5, k * 24 + 4, 'rgba(255,255,255,.7)', .046); }
-    for (let k = Math.floor((CX - 70) / 24); k < (CX + 70) / 24; k++) if (iceAt(j0, k, false)) rect(k * 24, j0 * B - rwH(j0) + .6, k * 24 + 10, j0 * B + rwH(j0) - .6, 'rgba(190,230,255,.55)', .045);
+    for (let k = Math.floor((CY - 70) / 24); k < (CY + 70) / 24; k++) if (iceAt(i0, k, true) && segKind(i0 * B, k * 24 + 12) !== 'tunnel') drawIce(icePatch(i0, k, true));
+    for (let k = Math.floor((CX - 70) / 24); k < (CX + 70) / 24; k++) if (iceAt(j0, k, false)) drawIce(icePatch(j0, k, false));
     for (let y = Math.floor((CY - 45) / 4) * 4; y < CY + 45; y += 4) for (const e of [-1, 1]) { const x = i0 * B + e * (rwV(i0) + .35); if (!nearRB(x, y, RBO + 2) && !offOk(x, y) && !tunHill(x + e, y) && !isMall(Math.floor(x / B), Math.floor(y / B)) && Math.abs(y - Math.round(y / B) * B) > rwH(Math.round(y / B)) + 1) cone(x + e * .25, y + hs(y, e) * 1.5, .55 + hs(e, y) * .35, 0, .28 + hs(e, y) * .25, [296, 302, 308], 5, y); }
   } else for (let y = Math.floor((CY - 40) / 1.3) * 1.3; y < CY + 40; y += 1.3) { if (segKind(i0 * B, y) === 'tunnel') continue; const q = Math.round(y / 1.3), x = i0 * B + (hs(q, i0, 96) > .5 ? 1 : -1) * (4.8 + hs(q, i0, 97) * 4.5); if (!nearRB(x, y, RBO)) rect(x, y, x + .22, y + .22, ['#d9831f', '#b5451b', '#e0b42b'][(hs(q, i0, 98) * 3) | 0], .05); }
 }
@@ -3378,12 +3412,32 @@ function gapTo(a, b) { const A = corners(a), Bc = corners(b); let m = 99; for (l
 
 /* ---------- лід ---------- */
 const iceAt = (i, k, ax) => hs(i, k, ax ? 90 : 91) > .8;
+/* ожеледиця: неправильна пляма в межах однієї 24-метрової ділянки, в довільному місці смуги (а не поперек усієї дороги) */
+const ICE_N = 14;
+function icePatch(i, k, ax) {
+  const s = ax ? 90 : 91, w = ax ? rwV(i) : rwH(i), a = 2.6 + hs(i, k, s + 3) * 3.6, b = Math.min(w - 1.2, 1.1 + hs(i, k, s + 4) * 2.6);
+  const rad = []; for (let n = 0; n < ICE_N; n++) rad.push(.72 + hs(i * 7 + n, k, s + 6) * .5);
+  return { u: k * 24 + a + .8 + hs(i, k, s + 1) * (22.4 - 2 * a), v: (hs(i, k, s + 2) * 2 - 1) * Math.max(0, w - b - .8), a, b, rad, ax, i };
+}
+function icePoly(p, sc, shiftU, shiftV) {                /* контур плями у світових координатах */
+  const pts = [];
+  for (let n = 0; n < ICE_N; n++) {
+    const th = n * TAU / ICE_N, r = p.rad[n] * sc, u = p.u + (shiftU || 0) + Math.cos(th) * p.a * r, v = p.v + (shiftV || 0) + Math.sin(th) * p.b * r;
+    pts.push(p.ax ? [p.i * B + v, u] : [u, p.i * B + v]);
+  }
+  return pts;
+}
+function inIce(p, x, y) {
+  const u = p.ax ? y : x, v = (p.ax ? x : y) - p.i * B, du = (u - p.u) / p.a, dv = (v - p.v) / p.b, th = (Math.atan2(dv, du) + TAU) % TAU, f = th / TAU * ICE_N, n0 = Math.floor(f) % ICE_N, n1 = (n0 + 1) % ICE_N;
+  const r = p.rad[n0] + (p.rad[n1] - p.rad[n0]) * (f - Math.floor(f));
+  return Math.hypot(du, dv) < r;
+}
 function onIce(x, y) {
   if (HWON) return false;
   if (S.season !== 2) return false;
   const i = Math.round(x / B), j = Math.round(y / B);
-  if (Math.abs(x - i * B) < rwV(i)) { const k = Math.floor(y / 24); return iceAt(i, k, true) && y - k * 24 < 10; }
-  if (Math.abs(y - j * B) < rwH(j)) { const k = Math.floor(x / 24); return iceAt(j, k, false) && x - k * 24 < 10; }
+  if (Math.abs(x - i * B) < rwV(i)) { const k = Math.floor(y / 24); return iceAt(i, k, true) && inIce(icePatch(i, k, true), x, y); }
+  if (Math.abs(y - j * B) < rwH(j)) { const k = Math.floor(x / 24); return iceAt(j, k, false) && inIce(icePatch(j, k, false), x, y); }
   return false;
 }
 
@@ -3474,6 +3528,7 @@ function goSit(id) {
   EX = null; $('exam').hidden = true;
   if (id.startsWith('hw')) { HW.go(id); return; }
   if (HWON) { HW.leave(); tp(0, 0, 0); }
+  else if (Math.abs(S.y) > 600) tp(S.x, 0, 0);               /* ситуації шукаємо всередині міста */
   const at = (pred, fn) => { const c = findCell(pred); if (!c) { toast('Поруч не знайдено такого місця', 'bad'); return false; } fn(c[0] * B, c[1] * B, c[0], c[1]); return true; };
   const north = (cx, y) => tp(cx + LN, y, 0);
   if (id === 'avenue' || id === 'rush') { at((i, j) => AVV(i) && !AVH(j) && rule(i, j + 1, 'v') === 'light' && !isWater(i - 1, j) && !isWater(i, j) && ![-1, 0].some(a => [-1, 0, 1].some(b => hs(i + a, j + b, 8) > .88)), (cx, cy, i, j) => { tp(cx + LOUT, cy + 26, 0); if (id === 'rush') { setTime(205, 0); S.nextJam = S.time + 2; startJam({ ax: 'v', idx: i, dir: 1 }, false, true); } else { setTime(120, 0); toast('🛣 Проспект: 4 смуги. Ліва смуга — для обгону й лівого повороту, права — для руху й правого повороту'); } }); }
@@ -3505,6 +3560,7 @@ function goSit(id) {
 function openSit() { if (!S.run || !$('quiz').hidden) return; const o = $('sit'); o.hidden = !o.hidden; S.paused = !o.hidden; }
 function closeSit() { $('sit').hidden = true; S.paused = false; }
 function tow() {
+  if (HWON) { HW.leave(); tp(0, 0, 0); }
   const c = findCell((i, j) => hasSTO(i, j) && quiet(i, j)); if (!c) return;
   closeSit(); EX = null; $('exam').hidden = true; tp(c[0] * B - RW - 4, c[1] * B + 73, PI); S.on = false;
   if (!S.free) { S.score -= 10; $('score').textContent = 'Бали: ' + S.score; } toast('Евакуатор доставив авто на СТО (−10)');
@@ -3695,9 +3751,29 @@ function loop(t) {
   }
   requestAnimationFrame(loop);
 }
+/* випадкове місце старту: вільне місце на якійсь парковці міста (мала парковка, велика біля магазину, паралельна) */
+function randomParkingSpot() {
+  const spots = [], R0 = 7;
+  for (let i = -R0; i <= R0; i++) for (let j = -R0; j <= R0; j++) {
+    if (j === RJ || AVV(i) || hs(i, j, 22) > .93 || isWater(i, j) || isRB(i, j) || isRB(i, j + 1)) continue;
+    const cx = i * B, cy = j * B, sgn = () => -PI / 2;                    /* носом до дороги, щоб можна було одразу виїжджати */
+    if (shopLot(i, j)) for (let k = 0; k < SLN; k++) if (lotFree(i, j, k)) spots.push([cx + RW + 3.4, cy + 25 + SLW * k + SLW / 2, sgn()]);
+    if (hs(i, j, 1) > .6) for (const k of [1, 3]) spots.push([cx + RW + 3.5, cy + 25 + 3.25 * k + 1.625, sgn()]);
+    if (hs(i, j, 60) > .8) spots.push([cx + RW + 2.2, cy + 77.65, Math.random() < .5 ? 0 : PI]);
+  }
+  return spots.length ? spots[Math.random() * spots.length | 0] : null;
+}
 function start(mode) {
   S.free = !!document.querySelector('#gamePick .sel[data-g="free"]'); document.body.classList.toggle('free', S.free); if (S.free) S.score = 100;
   S.mode = mode; S.run = true; S.fuel = S.car.fuel; $('menu').hidden = true; resize(); audioInit(); TX.init(mode); $('cab').dataset.tx = mode;
+  const sp = randomParkingSpot();
+  if (sp) {                                              /* початок: стоїш на парковці, двигун вимкнено, ручник піднято */
+    tp(sp[0], sp[1], sp[2]); S.on = false; S.rpm = 0; S.hb = true; S.speed = 0;
+    { const sl = shopSlot(S.x, S.y), bay = inBay(S.x, S.y); if (sl) done[sl.key] = 1; if (bay) done[bay + Math.floor((S.y - Math.floor(S.y / B) * B - 25) / 3.25)] = 1; done['p' + Math.round(S.x / B) + ',' + Math.floor(S.y / B)] = 1; }      /* стартове місце не дає балів за паркування */
+    if (mode === 'auto') { S.ag = 'P'; S.gear = 0; }
+    toast(mode === 'manual' ? '🅿️ Ти на парковці. Роззирнись, пристебни ремінь (B), стисни зчеплення (Shift) і заведи двигун (I), увімкни 1-шу, зніми ручник (Пробіл) і виїжджай' : '🅿️ Ти на парковці. Роззирнись, пристебни ремінь (B), заведи двигун (I), обери D (4), зніми ручник (Пробіл) і виїжджай');
+    return;
+  }
   if (mode === 'manual') { S.gear = 0; S.hb = true; toast('Пристебни ремінь (B), Shift + I — запуск, 1 — передача, зніми ручник (Пробіл)'); }
   else { S.on = true; S.rpm = 900; toast('Пристебни ремінь (B) і їдь: ↑ вперед · селектор: 1–5 або Z / X'); }
 }

@@ -492,9 +492,65 @@ const HW = (() => {
     return '🛣 ' + (blend(S.y) > .5 ? (bblend(S.y) > .5 ? '4 смуги' : '4 смуги без огорожі') : '2 смуги') + (best === null ? '' : ' · ⛽ АЗС: ' + (best > 1000 ? (best / 1000).toFixed(1) + ' км' : Math.round(best) + ' м') + ' попереду') + '  ';
   }
 
-  /* ---------- вхід і вихід ---------- */
+  /* ---------- виїзд із міста на трасу й повернення ----------
+     Місто обмежене з півночі (CITY_N) та півдня (CITY_S). Будь-яка вулиця, що перетинає межу,
+     переходить у трасу; розвернувшись і доїхавши назад до в'їзду, повертаєшся на ту саму вулицю.
+     Швидкість, передача, ручник і поворотники зберігаються. */
+  const CITY_N = 8 * B + 106, CITY_S = -CITY_N;
+  function findJ(from, dir) {
+    for (let y = from; ; y += dir * 60) { let ok = true; for (let d = -200; d <= 300 && ok; d += 20) { const q = y + dir * d; ok = !inVil(q) && !gasAt(q) && Math.abs(blend(q) - blend(y)) < .01; } if (ok) return y; }
+  }
+  const JN = findJ(1200, 1), JS = findJ(-20000, -1);
+  let side = 'n', exitI = 0; while (!AVV(exitI)) exitI++;
+  const junction = () => side === 'n' ? JN : JS;
+  function moveTo(x, y, h) {                    /* як tp(), але без скидання керування */
+    S.tpN = (S.tpN || 0) + 1; SUR = []; TP = []; STAT.length = 0;
+    cars.length = 0; trams.length = 0; peds.length = 0; birds.length = 0; walkers.length = 0; parts.length = 0; DEBRIS.length = 0; moose.length = 0;
+    Object.assign(S, { x, y, px: x, py: y, h, ph0: h, inZ: false, ent: null, rb: null, jam: null, pol: null, chk: 0, started: false, ambSp: 0, tLane: 0, tSp: 0, minSp: 99, lim: -1, avLn: undefined, avSide: undefined });
+    S.k0 = segKind(x, y); S.dist = dist_(Math.floor(x / B), Math.floor(y / B));
+    S.nextSur = S.time + 35; S.nextTow = 0; S.nextAiCrash = S.time + 90; S.nextAcc = S.time + 150; S.nextBrk = S.time + 190; S.nextPol = S.time + 110; S.nextAmb = S.time + 70; S.nextJ = S.time + 60; S.nextJam = S.time + 22;
+  }
+  function gate() {
+    if (!HWON) {
+      const north = S.py <= CITY_N && S.y > CITY_N, south = S.py >= CITY_S && S.y < CITY_S;
+      if (!north && !south) return;
+      const i = Math.round(S.x / B); if (Math.abs(S.x - i * B) > rwV(i) + .5) return;
+      side = north ? 'n' : 's'; exitI = i;
+      const h = Math.cos(S.h) >= 0 ? 0 : PI, y = junction() + (north ? 4 : -4);
+      HWON = true; S.hwRush = false; moveTo(HX + (h ? -1 : 1) * laneLat(1, y), y, h);
+      Object.assign(st, { opp: 0, ok: false, ln: undefined, sigT: 0, wrong: 0, hq: 0 }); mNext = S.time + 40; pedT = S.time + 3;
+      toast('🛣 Ти виїхав із міста на трасу. Щоб повернутися — розвернись і їдь назад до таблички «МІСТО» (карта — P)', 'ok');
+    } else {
+      const J = junction(), n = side === 'n';
+      if (!(n ? S.py >= J && S.y < J : S.py <= J && S.y > J)) return;
+      const h = Math.cos(S.h) >= 0 ? 0 : PI;
+      HWON = false; S.hwRush = false; moveTo(laneOf('v', h ? -1 : 1, exitI), n ? CITY_N - 4 : CITY_S + 4, h);
+      toast('🏙 Ти повернувся в місто', 'ok');
+    }
+  }
+  /* таблички-арки на межі міста */
+  function arch(x, y, w, face, text, col, key) {
+    for (const e of [-1, 1]) box(x + e * (w + .7), y, 0, .35, .35, 0, 6.3, [150, 154, 162]);
+    box(x, y, 0, 2 * w + 1.7, .25, 6.05, 6.3, [150, 154, 162]);
+    decal(x, y + face * .2, 5.35, Math.min(11, 2 * w), 1.3, 0, face, board(key, text, col), { lit: .6 });
+  }
+  function gates(mini) {
+    if (mini) return;
+    if (HWON) { const J = junction(), n = side === 'n'; if (Math.abs(J - CY) < 260) { arch(HX, J, edge(J), n ? 1 : -1, '🏙 МІСТО', '#1565c0', 'gate_city'); rect(HX - half(blend(J), J), J - .4, HX + half(blend(J), J), J + .4, '#ffd23a', .035); } return; }
+    for (const [Y, f] of [[CITY_N, -1], [CITY_S, 1]]) {
+      if (Math.abs(Y - CY) > 260) continue;
+      const c = Math.round(CX / B);
+      for (let i = c - 2; i <= c + 2; i++) { const w = rwV(i); arch(i * B, Y, w, f, '🛣 ВИЇЗД НА ТРАСУ', '#2e7d32', 'gate_hw'); rect(i * B - w, Y - .4, i * B + w, Y + .4, '#ffd23a', .035); }
+    }
+  }
+  /* положення авто на карті міста: траса продовжує вулицю, з якої виїхали */
+  const toMapY = y => (side === 'n' ? CITY_N - JN : CITY_S - JS) + y;
+  const mapPos = () => HWON ? { x: exitI * B + S.x - HX, y: toMapY(S.y) } : { x: S.x, y: S.y };
+  const hwY = (my, s) => s === 'n' ? my - CITY_N + JN : my - CITY_S + JS;
+
+  /* ---------- вхід і вихід із меню ситуацій ---------- */
   function go(id) {
-    HWON = true; STAT.length = 0; peds.length = 0; moose.length = 0; SUR = []; S.hwRush = id === 'hwr';
+    side = 'n'; HWON = true; STAT.length = 0; peds.length = 0; moose.length = 0; SUR = []; S.hwRush = id === 'hwr';
     const want4 = id === 'hw4' || id === 'hw4n' ? 1 : 0, wantB = id === 'hw4' ? 1 : 0; let y = 0;
     if (id === 'hwv') { for (let s = 3; s < 300; s++) { const v = vilOf(s); if (v) { y = v.y0 - 320; break; } } }
     else for (let z = 3; z < 300 && !y; z++) {
@@ -512,13 +568,13 @@ const HW = (() => {
     } else if (id === 'hwn') { spawnMoose(170, 1, true); toast('🦌 Ніч на трасі: вмикай фари (L), не гони — лосі виходять на дорогу'); }
     else if (id === 'hwv') toast('🏘 Попереду село: 50 км/год, пішохідний перехід і камера');
     else if (id === 'hwr') toast('🚗🚛 Година пік на трасі: щільний потік, багато фур. Обганяй лише на пунктирі й коли зустрічна вільна');
-    else if (id === 'hw4n') toast('🛣 Чотири смуги без огорожі: посередині лише подвійна суцільна. Не виїжджай на зустрічні! T → «Центр» — у місто');
-    else if (id === 'hw4') toast('🛣 Чотири смуги, відбійник посередині. Ліва смуга — для обгону. T → «Центр» — повернутись у місто');
-    else toast('🛣 Двосмугова траса: обгін по зустрічній — лише на пунктирі й з лівим поворотником. T → «Центр» — у місто');
+    else if (id === 'hw4n') toast('🛣 Чотири смуги без огорожі: посередині лише подвійна суцільна. Не виїжджай на зустрічні! у місто — T → «Центр»');
+    else if (id === 'hw4') toast('🛣 Чотири смуги, відбійник посередині. Ліва смуга — для обгону. Назад у місто — розвернись або T → «Центр»');
+    else toast('🛣 Двосмугова траса: обгін по зустрічній — лише на пунктирі й з лівим поворотником. у місто — T → «Центр»');
   }
   function leave() { HWON = false; S.hwRush = false; moose.length = 0; peds.length = 0; S.lim = -1; }
 
-  return { HX, blend, bblend, spawnMoose, moose, half, laneLat, inVil, apron, onRoad, solid, obst, traffic, ai, rules, world, go, leave, hintText, spawnCar, limitAt };
+  return { CITY_N, CITY_S, gate, gates, mapPos, hwY, vilAt, gasOf, GS, VS, get exitI() { return exitI; }, get side() { return side; }, get junction() { return junction(); }, HX, blend, bblend, spawnMoose, moose, half, laneLat, inVil, apron, onRoad, solid, obst, traffic, ai, rules, world, go, leave, hintText, spawnCar, limitAt };
 })();
 
 /* =====================================================================

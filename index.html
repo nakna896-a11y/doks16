@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Автосимулятор: місто і ПДД України</title>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <div id="cab">
@@ -60,6 +60,7 @@
   <div class="card">
     <h1>🚗 Автосимулятор: місто + ПДД України</h1>
     <p style="color:#7dff9a;font-size:13px">Версія 21 (траса за містом: 2 і 4 смуги, села, фури, лосі; неумілі водії: криво паркуються й їдуть задом) — T → ситуації</p>
+    <p style="font-size:13px">🛣 Нове: з міста можна виїхати на трасу (їдь на північ або південь до арки «Виїзд на трасу») і повернутися назад. На карті (P) видно місто й трасу.</p>
     <p>Їдь містом, дотримуйся світлофорів, знаків і розмітки. За порушення знімаються бали, а після перехресть задаються питання з ПДД.</p>
     <p><b>Режим гри:</b></p>
     <div id="gamePick"><button data-g="exam" class="sel">🎯 Іспит<br><small>бали, штрафи, питання з ПДД</small></button><button data-g="free">🆓 Вільна їзда<br><small>без балів і питань, можна порушувати</small></button></div>
@@ -87,9 +88,9 @@
 <div id="quiz" class="overlay" hidden><div class="card"><h3>📚 Питання з ПДД</h3><p id="qq"></p><div id="qo"></div><p id="qe"></p><button class="big" id="qc" hidden>Продовжити</button></div></div>
 <div id="end" class="overlay" hidden><div class="card"><h1>❌ Іспит не складено</h1><p>Бали закінчилися. Повтори правила й спробуй ще!</p><button class="big" onclick="location.reload()">Спробувати знову</button></div></div>
 <script>window.onerror=function(m,s,l){var d=document.createElement("div");d.style.cssText="position:fixed;top:0;left:0;right:0;background:#c00;color:#fff;padding:8px;z-index:999;font:13px monospace";d.textContent="Помилка: "+m+" (рядок "+l+")";document.body.appendChild(d)}</script>
-<script src="script.js?v=22"></script>
-<script src="transmission.js?v=19"></script>
-<script src="highway.js?v=21"></script>
-<script src="map.js?v=21"></script>
+<script src="script.js?v=24"></script>
+<script src="transmission.js?v=24"></script>
+<script src="highway.js?v=24"></script>
+<script src="map.js?v=24"></script>
 </body>
 </html>
